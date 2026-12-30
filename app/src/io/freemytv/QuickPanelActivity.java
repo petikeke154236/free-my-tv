@@ -79,6 +79,8 @@ public class QuickPanelActivity extends Activity {
         setContentView(view);
     }
 
+    private static final String TCL_SHOW_WINDOW = "com.tcl.settings.SHOW_WINDOW";
+
     private Tile[] tiles() {
         return new Tile[] {
             new Tile(Ui.tr("Inputs"), "hdmi", 0xFF30B0C7),
@@ -86,12 +88,24 @@ public class QuickPanelActivity extends Activity {
                     new Intent(Settings.ACTION_DISPLAY_SETTINGS).setPackage(TV_SETTINGS),
                     new Intent(Settings.ACTION_DISPLAY_SETTINGS)),
             new Tile(Ui.tr("Sound"), "speaker", 0xFFFF375F,
+                    new Intent(TCL_SHOW_WINDOW).setClassName("com.tcl.settings", "com.tcl.settings.ShowWindowService").putExtra("Type", "SoundPreset"),
+                    new Intent(TCL_SHOW_WINDOW).setClassName(TV_SETTINGS, "com.tcl.settings.ShowWindowService").putExtra("Type", "SoundPreset"),
                     new Intent("com.android.tv.action.VIEW_SOUND_SETTINGS").setPackage(TV_SETTINGS),
                     new Intent(Settings.ACTION_SOUND_SETTINGS)),
             new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, network()),
-            new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, HomeApps.bluetoothScreens()),
-            new Tile(Ui.tr("Accessibility"), "accessibility", 0xFF30D158, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
+            new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, tclBluetooth()),
             new Tile(Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS)),
+        };
+    }
+
+    private static Intent[] tclBluetooth() {
+        return new Intent[] {
+            new Intent().setClassName(TV_SETTINGS, TV_SETTINGS + ".accessories.BluetoothConnectionsActivity"),
+            new Intent("com.google.android.intent.action.CONNECT_INPUT").setPackage(TV_SETTINGS),
+            new Intent().setClassName(TV_SETTINGS, TV_SETTINGS + ".accessories.AddAccessoryActivity"),
+            new Intent("com.android.tv.settings.DEVICES").setPackage(TV_SETTINGS),
+            new Intent("com.android.tv.settings.CONNECTED_DEVICES"),
+            new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
         };
     }
 
@@ -136,6 +150,14 @@ public class QuickPanelActivity extends Activity {
         HomeMode.holdHome(this, 6_000);   // Fire TV: TV Settings is the launcher's own window
         for (Intent intent : intents) {
             try {
+                if (TCL_SHOW_WINDOW.equals(intent.getAction())) {
+                    if (getPackageManager().resolveService(intent, 0) != null) {
+                        startService(new Intent(intent));
+                        return true;
+                    }
+                    continue;
+                }
+                if (intent.resolveActivity(getPackageManager()) == null) continue;
                 startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return true;
             } catch (ActivityNotFoundException | SecurityException e) {
@@ -164,7 +186,8 @@ public class QuickPanelActivity extends Activity {
         private final float k;
         private final Tile[] tiles;
         private List<HomeApps.Item> inputs;   // non-null: the Inputs list is showing (or fading out)
-        private boolean inputsOpen, closing;
+        private boolean inputsOpen, closing, sawSettingsDown;
+        private final long openedAt = SystemClock.uptimeMillis();
         private int focus, inputFocus;
 
         // Motion: the panel coming in, the focus lens (position and size), a press, the grid / Inputs list swap.
@@ -586,10 +609,18 @@ public class QuickPanelActivity extends Activity {
                     return true;
                 case RemoteKeys.KEY_SETTINGS_TCL:   // TCL's Android 11 sends the same button as this (#552)
                     if (!RemoteKeys.TCL) return false;
-                    if (!down) close();
+                    if (down && e.getRepeatCount() == 0) {
+                        if (SystemClock.uptimeMillis() - openedAt > 350) sawSettingsDown = true;
+                    } else if (!down && sawSettingsDown) {
+                        close();
+                    }
                     return true;
                 case KeyEvent.KEYCODE_NOTIFICATION:
-                    if (!down) close();
+                    if (down && e.getRepeatCount() == 0) {
+                        if (SystemClock.uptimeMillis() - openedAt > 350) sawSettingsDown = true;
+                    } else if (!down && sawSettingsDown) {
+                        close();
+                    }
                     return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
                 case KeyEvent.KEYCODE_DPAD_DOWN:

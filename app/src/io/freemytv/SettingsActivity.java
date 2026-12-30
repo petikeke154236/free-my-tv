@@ -1161,6 +1161,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Now Playing widget"));
             if (HOME_ROW >= 0) l.add("Home Assistant");
             l.add(Ui.tr("Quotes widget"));   // OK opens its screen: on or off, and its coins
+            l.add("Képernyővédő háttérképek");
             l.add(Ui.tr("Small clock"));
             l.add(Ui.tr("Export settings"));
             l.add(Ui.tr("Import settings"));
@@ -1201,6 +1202,10 @@ public class SettingsActivity extends Activity {
         /** The small clock's row: after the Quotes widget, before the Backup rows. */
         private int smallClockRow() {
             return exportRow() - 1;
+        }
+
+        private int ambientRow() {
+            return smallClockRow() - 1;
         }
 
         /** A key's row: "Not set", or the key's last 4 characters (all that's ever shown of it). */
@@ -1335,6 +1340,7 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = quotesValue();   // OK opens its screen
             // v is the full list (shown() takes the two Schedule rows out): the rows counted from the end go through full().
+            v[full(ambientRow())] = onOff(Prefs.ambient());
             v[full(smallClockRow())] = !Prefs.cornerClock() ? Ui.tr("Off")
                     : Prefs.cornerWeather() ? Ui.tr("On, with the weather") : Ui.tr("On");
             v[full(exportRow())] = "›";
@@ -1797,6 +1803,11 @@ public class SettingsActivity extends Activity {
                 return;
             }
             int row = full(pickScroll + focus);
+            if (pickScroll + focus == ambientRow()) {
+                Prefs.setAmbient(!Prefs.ambient());
+                spoken.focusMoved();
+                return;
+            }
             if (pickScroll + focus == smallClockRow()) {   // after the Quotes widget, before the Backup rows
                 // Off, On, On with the weather (the weather beside the time, while the weather widget is on).
                 int at = !Prefs.cornerClock() ? 0 : Prefs.cornerWeather() ? 2 : 1, to = (at + dir + 3) % 3;

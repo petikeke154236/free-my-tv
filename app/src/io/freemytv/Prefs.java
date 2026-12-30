@@ -346,6 +346,9 @@ final class Prefs {
     /** The small clock's second value, "On, with the weather": the weather beside it (#377, #605). Off until picked. */
     static boolean cornerWeather() { return sp().getBoolean("cornerweather", false); }
     static void setCornerWeather(boolean on) { put("cornerweather", on); }
+    /** Rotating scenic/ambient wallpapers on the home screen (toggleable in Home Settings). */
+    static boolean ambient() { return sp().getBoolean("ambient", true); }
+    static void setAmbient(boolean on) { put("ambient", on); }
 
     /** Burn-in protection (BurnIn): the home screen and the settings step a few pixels every 90 s. Off until turned on. */
     static boolean burnIn() { return sp().getBoolean("burnin", false); }

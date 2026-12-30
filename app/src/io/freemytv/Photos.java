@@ -278,9 +278,9 @@ final class Photos {
         return Prefs.photos() && !files(c).isEmpty();
     }
 
-    /** Behind the home screen: on, and My Photos' Home background isn't Off. */
+    /** Behind the home screen: own photos or built-in rotating ambient wallpapers. */
     static boolean homeOn(Context c) {
-        return on(c) && !homeOff(c);
+        return (on(c) && !homeOff(c)) || Prefs.ambient();
     }
 
     /**
@@ -317,13 +317,25 @@ final class Photos {
     private static final java.util.Set<Runnable> readyWaiters = new java.util.LinkedHashSet<>();
     private static Backdrop backdrop;
 
-    /** The photo the home screen wants now: the one picked in My Photos, else this hour's; null when off or none. */
+    /** The photo the home screen wants now: the one picked in My Photos, else this hour's, else AmbientBackdrops. */
     private static synchronized File wanted(Context c) {
-        if (!Prefs.photos()) return null;
-        List<File> list = files(c);   // reads the choices too
-        if (list.isEmpty() || homeOff) return null;
-        for (File f : list) if (f.getName().equals(homeName)) return f;
-        return list.get((int) ((System.currentTimeMillis() / 3_600_000L) % list.size()));
+        if (Prefs.photos()) {
+            List<File> list = files(c);   // reads the choices too
+            if (!list.isEmpty() && !homeOff) {
+                for (File f : list) if (f.getName().equals(homeName)) return f;
+                return list.get((int) ((System.currentTimeMillis() / 3_600_000L) % list.size()));
+            }
+        }
+        if (Prefs.ambient()) {
+            return AmbientBackdrops.wanted(c, () -> main.post(() -> {
+                List<Runnable> tell;
+                synchronized (Photos.class) {
+                    tell = new ArrayList<>(readyWaiters);
+                }
+                for (Runnable r : tell) r.run();
+            }));
+        }
+        return null;
     }
 
     /**
