@@ -22,13 +22,18 @@ import java.util.concurrent.Executors;
 
 /**
  * Curated daily scenic/ambient 1080p wallpapers (from Bing's public HPImageArchive feed, no API key needed).
- * Cached locally in cacheDir/ambient (max 8 JPEGs, ~1.5 MB) and rotated every 5 minutes on the home screen
+ * Fetches up to 16 recent daily photos (idx=0&n=8 + idx=8&n=8) and keeps a rolling cache of up to 30 JPEGs
+ * (~5 MB total) in cacheDir/ambient, adding new daily photos automatically and rotating every 5 minutes
  * when Prefs.ambient() is enabled and no own photos are active.
  */
 final class AmbientBackdrops {
     private AmbientBackdrops() {}
 
-    private static final String FEED = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US";
+    private static final String[] FEEDS = {
+        "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US",
+        "https://www.bing.com/HPImageArchive.aspx?format=js&idx=8&n=8&mkt=en-US"
+    };
+    private static final int MAX_CACHED = 30;
     private static final long REFRESH_MS = 12L * 3_600_000L;
     private static final long ROTATE_MS = 300_000L; // 5 minutes
     private static final ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -61,31 +66,43 @@ final class AmbientBackdrops {
 
     private static void fetch(Context c, Runnable onReady) {
         boolean gotAny = false;
+        boolean notifiedFirst = false;
         try {
             File d = dir(c);
             if (!d.exists()) d.mkdirs();
-            String json = httpGetText(FEED);
-            if (json == null) return;
-            JSONArray images = new JSONObject(json).optJSONArray("images");
-            if (images == null) return;
-            int n = Math.min(images.length(), 8);
-            for (int i = 0; i < n; i++) {
-                JSONObject item = images.optJSONObject(i);
-                if (item == null) continue;
-                String rel = item.optString("url", "");
-                if (rel.isEmpty()) continue;
-                String fullUrl = rel.startsWith("http") ? rel : "https://www.bing.com" + rel;
-                File target = new File(d, "ambient_" + i + ".jpg");
-                File part = new File(d, "ambient_" + i + ".jpg.part");
-                if (download(fullUrl, part)) {
-                    if (part.renameTo(target)) {
+            for (String feed : FEEDS) {
+                String json = httpGetText(feed);
+                if (json == null) continue;
+                JSONArray images = new JSONObject(json).optJSONArray("images");
+                if (images == null) continue;
+                for (int i = 0; i < images.length(); i++) {
+                    JSONObject item = images.optJSONObject(i);
+                    if (item == null) continue;
+                    String rel = item.optString("url", "");
+                    if (rel.isEmpty()) continue;
+                    String date = item.optString("startdate", "").replaceAll("[^0-9]", "");
+                    if (date.isEmpty()) date = String.valueOf(Math.abs(rel.hashCode()));
+                    File target = new File(d, "ambient_" + date + ".jpg");
+                    if (target.exists() && target.length() > 10_000L) {
                         gotAny = true;
-                        if (i == 0 && onReady != null) onReady.run();
-                    } else {
-                        part.delete();
+                        continue;
+                    }
+                    String fullUrl = rel.startsWith("http") ? rel : "https://www.bing.com" + rel;
+                    File part = new File(d, target.getName() + ".part");
+                    if (download(fullUrl, part)) {
+                        if (part.renameTo(target)) {
+                            gotAny = true;
+                            if (!notifiedFirst && onReady != null) {
+                                notifiedFirst = true;
+                                onReady.run();
+                            }
+                        } else {
+                            part.delete();
+                        }
                     }
                 }
             }
+            pruneOld(d);
             if (gotAny) {
                 lastFetch = System.currentTimeMillis();
                 if (onReady != null) onReady.run();
@@ -95,6 +112,14 @@ final class AmbientBackdrops {
         } finally {
             fetching = false;
         }
+    }
+
+    private static void pruneOld(File d) {
+        File[] arr = d.listFiles((dir1, name) -> name.endsWith(".jpg") && !name.endsWith(".part"));
+        if (arr == null || arr.length <= MAX_CACHED) return;
+        Arrays.sort(arr); // oldest date first (ambient_YYYYMMDD.jpg)
+        int toDelete = arr.length - MAX_CACHED;
+        for (int i = 0; i < toDelete; i++) arr[i].delete();
     }
 
     private static String httpGetText(String urlStr) {
