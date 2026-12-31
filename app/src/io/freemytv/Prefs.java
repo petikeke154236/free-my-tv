@@ -349,6 +349,28 @@ final class Prefs {
     /** Rotating scenic/ambient wallpapers on the home screen (toggleable in Home Settings). */
     static boolean ambient() { return sp().getBoolean("ambient", true); }
     static void setAmbient(boolean on) { put("ambient", on); }
+    /** Screensaver choice: true = Free My TV DreamView, false = TV's factory screensaver. */
+    static boolean useOwnSaver() { return sp().getBoolean("use_own_saver", false); }
+    static void setUseOwnSaver(boolean on) { put("use_own_saver", on); }
+    /** Keep shelf cursor on the last launched app when pressing Home. */
+    static boolean rememberLastApp() { return sp().getBoolean("remember_last_app", true); }
+    static void setRememberLastApp(boolean on) { put("remember_last_app", on); }
+    /** Custom Quick Panel tile keys in order (null = default order). */
+    static List<String> quickPanelOrder() {
+        String s = sp().getString("quickpanel_order", null);
+        if (s == null) return null;
+        List<String> out = new ArrayList<>();
+        for (String p : s.split(",")) if (!p.trim().isEmpty()) out.add(p.trim());
+        return out;
+    }
+    static void setQuickPanelOrder(List<String> keys) {
+        StringBuilder sb = new StringBuilder();
+        for (String k : keys) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(k);
+        }
+        put("quickpanel_order", sb.toString());
+    }
 
     /** Burn-in protection (BurnIn): the home screen and the settings step a few pixels every 90 s. Off until turned on. */
     static boolean burnIn() { return sp().getBoolean("burnin", false); }

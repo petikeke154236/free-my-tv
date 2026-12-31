@@ -44,6 +44,17 @@ final class AmbientBackdrops {
         return new File(c.getCacheDir(), "ambient");
     }
 
+    static synchronized List<File> cachedFiles(Context c) {
+        File d = dir(c);
+        File[] arr = d.exists() ? d.listFiles((dir1, name) -> name.endsWith(".jpg") && !name.endsWith(".part")) : null;
+        List<File> list = new ArrayList<>();
+        if (arr != null) {
+            Arrays.sort(arr);
+            Collections.addAll(list, arr);
+        }
+        return list;
+    }
+
     static synchronized File wanted(Context c, Runnable onReady) {
         if (!Prefs.ambient()) return null;
         File d = dir(c);

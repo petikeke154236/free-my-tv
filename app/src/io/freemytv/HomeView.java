@@ -892,7 +892,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         closeAppMenu();
         if (recents != null) recents.close();   // Home closes Recent Apps too (twice opens it: HomeActivity)
         zone = Z_SHELF;
-        shelfIndex = 0;
+        if (!Prefs.rememberLastApp()) shelfIndex = 0;
+        else if (!shelf.isEmpty()) shelfIndex = Math.max(0, Math.min(shelfIndex, shelf.size() - 1));
         cardIndex = 0;
         sheetOpen = false;
         drawerOpen = false;
@@ -3648,6 +3649,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         click.open();
         if (it.kind == HomeApps.RECENTS) {
+            if (HomeApps.TOP_FORCE_CLOSE.equals(it.key)) {
+                HomeMode.forceCloseUserApps(getContext());
+                android.widget.Toast.makeText(getContext(), "Appok bezárva, cache törölve", android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
             openRecents();
             return;
         }

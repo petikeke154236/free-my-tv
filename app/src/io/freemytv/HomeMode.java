@@ -153,6 +153,45 @@ final class HomeMode {
         return false;
     }
 
+    /** Switch active screensaver between Free My TV DreamView and factory Google TV Backdrop. */
+    static void applyScreensaver(Context c) {
+        final Context app = c.getApplicationContext();
+        final boolean own = Prefs.useOwnSaver();
+        new Thread(() -> {
+            try (Adb adb = Adb.connect(app, 10_000, null)) {
+                if (own) {
+                    adb.shell("settings put secure screensaver_components " + DREAM);
+                } else {
+                    adb.shell("pm enable com.google.android.apps.tv.dreamx");
+                    adb.shell("settings put secure screensaver_components com.google.android.apps.tv.dreamx/.service.Backdrop");
+                }
+            } catch (Exception e) {
+                AppLog.w("applyScreensaver: " + e.getMessage());
+            }
+        }, "apply-saver").start();
+    }
+
+    /** Force-stop all 3rd-party user apps (never touches launcher, system, TCL TV inputs, or Play Services). */
+    static void forceCloseUserApps(Context c) {
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try (Adb adb = Adb.connect(app, 10_000, null)) {
+                String out = adb.shell("pm list packages -3");
+                if (out == null) return;
+                for (String line : out.split("\n")) {
+                    String pkg = line.trim();
+                    if (pkg.startsWith("package:")) pkg = pkg.substring(8).trim();
+                    if (pkg.isEmpty() || pkg.equals(PKG)) continue;
+                    if (pkg.startsWith("com.tcl.") || pkg.startsWith("com.android.") || pkg.startsWith("com.google.android.gms")) continue;
+                    adb.shell("am force-stop " + pkg);
+                }
+                adb.shell("pm trim-caches 100G");
+            } catch (Exception e) {
+                AppLog.w("forceCloseUserApps: " + e.getMessage());
+            }
+        }, "force-close").start();
+    }
+
     /** Classic Android TV's home screen; its recommendations service crashes on the screensaver while it's off (#11). */
     static final String TV_LAUNCHER = "com.google.android.tvlauncher";
     static final String TV_RECOMMENDATIONS = "com.google.android.tvrecommendations";
@@ -972,7 +1011,7 @@ final class HomeMode {
             Watchdog.clear(c);
             check(adb.shell("cmd package set-home-activity " + HOME_ACTIVITY), "Success",
                     Ui.tr("Android didn't accept the new home screen"));
-            if (Config.SCREENSAVER) adb.shell("settings put secure screensaver_components " + DREAM);
+            if (Config.SCREENSAVER && Prefs.useOwnSaver()) adb.shell("settings put secure screensaver_components " + DREAM);
             boolean jmOurs = !jm || setJmHome(adb, PKG);
             if (!jmOurs) AppLog.w("JmLauncher keeps the Home button: " + JM_HOME + " didn't take");
             JSONObject started = state(c);
@@ -1461,13 +1500,14 @@ final class HomeMode {
                 volumeWatch(adb, !reverted && volumeWatchWanted(adb));
                 // Whole component names: ".ScreensaverAlone" (Android 11 to 12L) contains ".Screensaver" (the others).
                 List<String> savers = Arrays.asList(adb.shell("settings get secure screensaver_components").trim().split(","));
-                String theirSaver = Config.SCREENSAVER && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;
+                boolean wantOwnSaver = Config.SCREENSAVER && Prefs.useOwnSaver();
+                String theirSaver = wantOwnSaver && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;
                 if (theirSaver != null) AppLog.w("left the screensaver to " + theirSaver + ": an app the person installed");
-                if (Config.SCREENSAVER && !reverted && theirSaver == null && !savers.contains(DREAM)) {
+                if (wantOwnSaver && !reverted && theirSaver == null && !savers.contains(DREAM)) {
                     adb.shell("settings put secure screensaver_components " + DREAM);
                     if (!savers.contains(OTHER_DREAM)) fixed.add(Ui.tr("the screensaver"));   // ours, moved: not the TV
-                } else if (!Config.SCREENSAVER && !reverted && (savers.contains(DREAM) || savers.contains(OTHER_DREAM))) {
-                    restoreScreensaver(adb, s);   // screensaver=false since the switch: the TV's own again
+                } else if (!wantOwnSaver && !reverted && (savers.contains(DREAM) || savers.contains(OTHER_DREAM))) {
+                    restoreScreensaver(adb, s);   // user picked factory screensaver
                 }
                 record(adb, disabled);
                 JSONObject latest = state(app);

@@ -338,11 +338,11 @@ final class HomeApps {
 
     private static final String STORE_AMAZON = "com.amazon.venezia";
     static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store",
-            TOP_BLUETOOTH = "bluetooth";
+            TOP_BLUETOOTH = "bluetooth", TOP_PANEL = "panel", TOP_DISPLAY = "display", TOP_FORCE_CLOSE = "force_close";
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
-    /** What can be a top button: the default three, and Recent Apps, App Store and Bluetooth for whoever adds them. */
+    /** What can be a top button: the default three, plus Recent Apps, App Store, Bluetooth, Quick Panel, Display, and Force Close. */
     static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE,
-            TOP_BLUETOOTH));
+            TOP_BLUETOOTH, TOP_PANEL, TOP_DISPLAY, TOP_FORCE_CLOSE));
     static final int MAX_TOP = TOP_ALL.size();
 
     /** The keys of the top buttons, in order (Settings > Top Buttons; by default Live TV, HDMI Inputs, Settings). */
@@ -454,6 +454,17 @@ final class HomeApps {
             case TOP_RECENTS: return action(RECENTS, TOP_RECENTS, Ui.tr("Recent Apps"), "recents");
             case TOP_STORE: return action(APP, TOP_STORE, Ui.tr("App Store"), "store");
             case TOP_BLUETOOTH: return action(DEVICE, TOP_BLUETOOTH, Ui.tr("Bluetooth"), "bluetooth");
+            case TOP_PANEL: {
+                Item it = action(DEVICE, TOP_PANEL, "Gyorspanel", "settings");
+                it.intent = new Intent().setClassName(HomeMode.PKG, HomeMode.PKG + ".QuickPanelActivity");
+                return it;
+            }
+            case TOP_DISPLAY: {
+                Item it = action(DEVICE, TOP_DISPLAY, "Képmód", "tv_settings");
+                it.intent = new Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS).setPackage("com.android.tv.settings");
+                return it;
+            }
+            case TOP_FORCE_CLOSE: return action(RECENTS, TOP_FORCE_CLOSE, "Appok bezárása + cache", "recents");
             default: return action(SETTINGS, TOP_SETTINGS, Ui.tr("light|Settings"), "settings");
         }
     }

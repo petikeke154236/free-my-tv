@@ -186,6 +186,7 @@ public class SettingsActivity extends Activity {
         private final List<String> shelfOrder = new ArrayList<>();
         private boolean editingTop;
         private boolean editingInputs;   // the editor edits the drawer's inputs instead of the shelf or top buttons
+        private boolean editingQuickPanel;   // the editor edits QuickPanelActivity's tiles
         /** The shelf editor's first row: the order set here or the last one opened first (Prefs.shelfRecent). */
         private static final String ORDER_ROW = "#order";
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
@@ -1042,10 +1043,16 @@ public class SettingsActivity extends Activity {
                             } else if (screen == NOTES) {
                                 showSettingsRow(notesRow());
                             } else {
+                            if (screen == SHELF_EDIT && editingQuickPanel) {
+                                editingQuickPanel = false;
+                                screen = HOME_SETTINGS;
+                                focus = Math.max(0, quickPanelRow() - pickScroll);
+                            } else {
                                 focus = screen == HOME_SETTINGS ? 2 : screen == SHELF_EDIT
                                         ? (editingTop ? 4 : editingInputs ? 5 : 3)
                                         : screen == REMOTE_KEYS ? 6 : screen == POWER ? 7 : 0;
                                 screen = MAIN;
+                            }
                             }
                         }
                         backDown = false;
@@ -1161,6 +1168,9 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Now Playing widget"));
             if (HOME_ROW >= 0) l.add("Home Assistant");
             l.add(Ui.tr("Quotes widget"));   // OK opens its screen: on or off, and its coins
+            l.add("Utolsó app megjegyzése");
+            l.add("Gyorspanel szerkesztése");
+            l.add("Képernyőkímélő típusa");
             l.add("Képernyővédő háttérképek");
             l.add(Ui.tr("Small clock"));
             l.add(Ui.tr("Export settings"));
@@ -1206,6 +1216,18 @@ public class SettingsActivity extends Activity {
 
         private int ambientRow() {
             return smallClockRow() - 1;
+        }
+
+        private int saverTypeRow() {
+            return ambientRow() - 1;
+        }
+
+        private int quickPanelRow() {
+            return saverTypeRow() - 1;
+        }
+
+        private int rememberAppRow() {
+            return quickPanelRow() - 1;
         }
 
         /** A key's row: "Not set", or the key's last 4 characters (all that's ever shown of it). */
@@ -1340,6 +1362,9 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = quotesValue();   // OK opens its screen
             // v is the full list (shown() takes the two Schedule rows out): the rows counted from the end go through full().
+            v[full(rememberAppRow())] = onOff(Prefs.rememberLastApp());
+            v[full(quickPanelRow())] = "›";
+            v[full(saverTypeRow())] = Prefs.useOwnSaver() ? "Free My TV" : "TV gyári";
             v[full(ambientRow())] = onOff(Prefs.ambient());
             v[full(smallClockRow())] = !Prefs.cornerClock() ? Ui.tr("Off")
                     : Prefs.cornerWeather() ? Ui.tr("On, with the weather") : Ui.tr("On");
@@ -1803,6 +1828,17 @@ public class SettingsActivity extends Activity {
                 return;
             }
             int row = full(pickScroll + focus);
+            if (pickScroll + focus == rememberAppRow()) {
+                Prefs.setRememberLastApp(!Prefs.rememberLastApp());
+                spoken.focusMoved();
+                return;
+            }
+            if (pickScroll + focus == saverTypeRow()) {
+                Prefs.setUseOwnSaver(!Prefs.useOwnSaver());
+                HomeMode.applyScreensaver(getContext());
+                spoken.focusMoved();
+                return;
+            }
             if (pickScroll + focus == ambientRow()) {
                 Prefs.setAmbient(!Prefs.ambient());
                 spoken.focusMoved();
@@ -2669,6 +2705,7 @@ public class SettingsActivity extends Activity {
         private void openShelfEditor(boolean top) {
             editingTop = top;
             editingInputs = false;
+            editingQuickPanel = false;
             shelfOrder.clear();
             if (top) {
                 shelfOrder.addAll(HomeApps.topButtonKeys());
@@ -2691,6 +2728,7 @@ public class SettingsActivity extends Activity {
         private void openInputsEditor() {
             editingTop = false;
             editingInputs = true;
+            editingQuickPanel = false;
             shelfOrder.clear();
             for (HomeApps.Item it : HomeApps.orderedInputs(getContext())) shelfOrder.add(it.key);
             rebuildShelfRows(HomeApps.inputCandidates(getContext()));
@@ -2699,10 +2737,22 @@ public class SettingsActivity extends Activity {
             screen = SHELF_EDIT;
         }
 
+        private void openQuickPanelEditor() {
+            editingTop = false;
+            editingInputs = false;
+            editingQuickPanel = true;
+            shelfOrder.clear();
+            shelfOrder.addAll(QuickPanelActivity.activeKeys());
+            rebuildShelfRows(QuickPanelActivity.tileCandidates());
+            pickScroll = 0;
+            focus = 0;
+            screen = SHELF_EDIT;
+        }
+
         /** The order row (shelf only), then selected apps, in shelf order, then the rest in the order they came. */
         private void rebuildShelfRows(List<String[]> candidates) {
             shelfRows.clear();
-            if (!editingTop && !editingInputs) shelfRows.add(new String[] {ORDER_ROW, Ui.tr("Shelf order")});
+            if (!editingTop && !editingInputs && !editingQuickPanel) shelfRows.add(new String[] {ORDER_ROW, Ui.tr("Shelf order")});
             for (String pkg : shelfOrder) {
                 for (String[] cand : candidates) if (cand[0].equals(pkg)) { shelfRows.add(cand); break; }
             }
@@ -2713,7 +2763,7 @@ public class SettingsActivity extends Activity {
 
         /** The shelf puts the last app opened first, so the places set here don't apply (and can't be changed). */
         private boolean shelfOrderLocked() {
-            return !editingTop && !editingInputs && Prefs.shelfRecent();
+            return !editingTop && !editingInputs && !editingQuickPanel && Prefs.shelfRecent();
         }
 
         /** "My order" deletes the list of apps opened: nothing is kept while the shelf doesn't use it. */
@@ -2741,6 +2791,7 @@ public class SettingsActivity extends Activity {
             }
             if (editingTop) Prefs.setTopButtons(shelfOrder);
             else if (editingInputs) saveInputsOrder();
+            else if (editingQuickPanel) Prefs.setQuickPanelOrder(shelfOrder);
             else Prefs.setShelf(shelfOrder);
         }
 
@@ -2788,7 +2839,7 @@ public class SettingsActivity extends Activity {
 
         private void drawShelfEditor(Canvas c) {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : Ui.tr("Shelf"),
+            c.drawText(editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingQuickPanel ? "Gyorspanel" : Ui.tr("Shelf"),
                     LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
             int rows = rowCount();
             boolean locked = shelfOrderLocked();
@@ -3185,6 +3236,22 @@ public class SettingsActivity extends Activity {
                 // My Photos: each one, its place, in the screensaver or not, the home screen's (PhotosActivity); with none
                 // yet, its Import photos button
                 activity.startActivity(new Intent(activity, PhotosActivity.class));
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == rememberAppRow()) {
+                Prefs.setRememberLastApp(!Prefs.rememberLastApp());
+                invalidate();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == quickPanelRow()) {
+                openQuickPanelEditor();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == saverTypeRow()) {
+                Prefs.setUseOwnSaver(!Prefs.useOwnSaver());
+                HomeMode.applyScreensaver(getContext());
+                invalidate();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == ambientRow()) {
+                Prefs.setAmbient(!Prefs.ambient());
+                invalidate();
                 return;
             } else if (screen == HOME_SETTINGS && pickScroll + focus == exportRow()) {
                 exportSettings();

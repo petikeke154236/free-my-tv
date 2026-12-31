@@ -292,17 +292,27 @@ final class Photos {
         return top.equals(Prefs.TOP_NONE) || top.equals(Prefs.TOP_PICKS) && !Recs.hasKey(c);
     }
 
-    /** For the screensaver: the photos in it as picks (no title, no caption), in your order. */
+    /** For the screensaver: the photos in it as picks (no title, no caption), in your order (or ambient cache). */
     static List<Recs.Pick> picks(Context c) {
         List<Recs.Pick> out = new ArrayList<>();
-        if (!on(c)) return out;
-        for (File f : files(c)) {
-            if (!inSaver(c, f)) continue;
-            Recs.Pick p = new Recs.Pick();
-            p.kind = "photo";
-            p.id = f.getName().hashCode();   // by name: a photo keeps its key when others move or leave
-            p.photo = f;
-            out.add(p);
+        if (on(c)) {
+            for (File f : files(c)) {
+                if (!inSaver(c, f)) continue;
+                Recs.Pick p = new Recs.Pick();
+                p.kind = "photo";
+                p.id = f.getName().hashCode();   // by name: a photo keeps its key when others move or leave
+                p.photo = f;
+                out.add(p);
+            }
+        }
+        if (out.isEmpty() && Prefs.ambient()) {
+            for (File f : AmbientBackdrops.cachedFiles(c)) {
+                Recs.Pick p = new Recs.Pick();
+                p.kind = "photo";
+                p.id = f.getName().hashCode();
+                p.photo = f;
+                out.add(p);
+            }
         }
         return out;
     }

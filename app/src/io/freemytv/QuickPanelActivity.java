@@ -38,13 +38,14 @@ import java.util.List;
  * white ink at night, Settings > Theme), faint light inside, bright rims, and one focus lens that flows between the tiles.
  */
 public class QuickPanelActivity extends Activity {
-    /** A tile: its label, icon, accent color and the screens it may open, the first one the TV has wins. */
+    /** A tile: its key, label, icon, accent color and the screens it may open, the first one the TV has wins. */
     private static final class Tile {
-        final String label, symbol;
+        final String key, label, symbol;
         final int color;
         final Intent[] intents;
 
-        Tile(String label, String symbol, int color, Intent... intents) {
+        Tile(String key, String label, String symbol, int color, Intent... intents) {
+            this.key = key;
             this.label = label;
             this.symbol = symbol;
             this.color = color;
@@ -80,22 +81,57 @@ public class QuickPanelActivity extends Activity {
     }
 
     private static final String TCL_SHOW_WINDOW = "com.tcl.settings.SHOW_WINDOW";
+    static final List<String> DEFAULT_TILES = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("inputs", "display", "sound", "network", "bluetooth", "settings"));
+    static final List<String> ALL_TILES = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("inputs", "display", "sound", "network", "bluetooth", "settings", "force_close", "accessibility"));
 
-    private Tile[] tiles() {
-        return new Tile[] {
-            new Tile(Ui.tr("Inputs"), "hdmi", 0xFF30B0C7),
-            new Tile(Ui.tr("Display"), "tv_settings", 0xFFFF9F0A,
+    static List<String> activeKeys() {
+        List<String> saved = Prefs.quickPanelOrder();
+        if (saved == null) return DEFAULT_TILES;
+        List<String> out = new java.util.ArrayList<>();
+        for (String k : saved) if (ALL_TILES.contains(k) && !out.contains(k)) out.add(k);
+        return out.isEmpty() ? DEFAULT_TILES : out;
+    }
+
+    static List<String[]> tileCandidates() {
+        List<String[]> out = new java.util.ArrayList<>();
+        out.add(new String[] {"inputs", Ui.tr("Inputs")});
+        out.add(new String[] {"display", Ui.tr("Display")});
+        out.add(new String[] {"sound", Ui.tr("Sound")});
+        out.add(new String[] {"network", Ui.tr("Network")});
+        out.add(new String[] {"bluetooth", Ui.tr("Bluetooth")});
+        out.add(new String[] {"settings", Ui.tr("Settings")});
+        out.add(new String[] {"force_close", "Appok bezárása + cache"});
+        out.add(new String[] {"accessibility", "Kisegítő lehetőségek"});
+        return out;
+    }
+
+    private Tile makeTile(String key) {
+        switch (key) {
+            case "inputs": return new Tile("inputs", Ui.tr("Inputs"), "hdmi", 0xFF30B0C7);
+            case "display": return new Tile("display", Ui.tr("Display"), "tv_settings", 0xFFFF9F0A,
                     new Intent(Settings.ACTION_DISPLAY_SETTINGS).setPackage(TV_SETTINGS),
-                    new Intent(Settings.ACTION_DISPLAY_SETTINGS)),
-            new Tile(Ui.tr("Sound"), "speaker", 0xFFFF375F,
+                    new Intent(Settings.ACTION_DISPLAY_SETTINGS));
+            case "sound": return new Tile("sound", Ui.tr("Sound"), "speaker", 0xFFFF375F,
                     new Intent(TCL_SHOW_WINDOW).setClassName("com.tcl.settings", "com.tcl.settings.ShowWindowService").putExtra("Type", "SoundPreset"),
                     new Intent(TCL_SHOW_WINDOW).setClassName(TV_SETTINGS, "com.tcl.settings.ShowWindowService").putExtra("Type", "SoundPreset"),
                     new Intent("com.android.tv.action.VIEW_SOUND_SETTINGS").setPackage(TV_SETTINGS),
-                    new Intent(Settings.ACTION_SOUND_SETTINGS)),
-            new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, network()),
-            new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, tclBluetooth()),
-            new Tile(Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS)),
-        };
+                    new Intent(Settings.ACTION_SOUND_SETTINGS));
+            case "network": return new Tile("network", Ui.tr("Network"), "wifi", 0xFF0A84FF, network());
+            case "bluetooth": return new Tile("bluetooth", Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, tclBluetooth());
+            case "force_close": return new Tile("force_close", "Appok bezárása + cache", "recents", 0xFFFF453A);
+            case "accessibility": return new Tile("accessibility", "Kisegítő lehetőségek", "accessibility", 0xFF30D158,
+                    new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            default: return new Tile("settings", Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS));
+        }
+    }
+
+    private Tile[] tiles() {
+        List<String> keys = activeKeys();
+        Tile[] arr = new Tile[keys.size()];
+        for (int i = 0; i < keys.size(); i++) arr[i] = makeTile(keys.get(i));
+        return arr;
     }
 
     private static Intent[] tclBluetooth() {
@@ -671,7 +707,9 @@ public class QuickPanelActivity extends Activity {
                 if (HomeApps.open(QuickPanelActivity.this, inputs.get(inputFocus), this, 0, 0, getWidth(), getHeight())) finish();
                 return;
             }
-            if (focus == INPUTS) {
+            if (focus < 0 || focus >= tiles.length) return;
+            String key = tiles[focus].key;
+            if ("inputs".equals(key)) {
                 inputs = HomeApps.orderedInputs(getContext());
                 inputsOpen = true;
                 inputFocus = 0;
@@ -679,6 +717,12 @@ public class QuickPanelActivity extends Activity {
                 aimLens(false);
                 invalidate();
                 spoken.focusMoved();
+                return;
+            }
+            if ("force_close".equals(key)) {
+                HomeMode.forceCloseUserApps(QuickPanelActivity.this);
+                android.widget.Toast.makeText(QuickPanelActivity.this, "Appok bezárva, cache törölve", android.widget.Toast.LENGTH_SHORT).show();
+                finish();
                 return;
             }
             if (open(tiles[focus].intents)) finish();

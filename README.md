@@ -1,3 +1,16 @@
+> ### TCL 55C645 (Android 11 Google TV) Custom Fork
+>
+> **Magyar leírás:** [README.hu.md](README.hu.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Upstream:** [simbasjungles/free-my-tv](https://github.com/simbasjungles/free-my-tv)
+>
+> This fork builds on `simbasjungles/free-my-tv` (`v2.1.0`) with targeted improvements for **TCL 55C645 (Android 11 / BeyondTV4)** while keeping changes cleanly rebasable onto upstream updates:
+> - **TCL Android 11 Quick Panel fixes:** Fixes immediate close on Settings key release, routes Sound to TCL's `ShowWindowService (SoundPreset)`, fixes Bluetooth routing, and makes all Quick Panel tiles customizable (show/hide & reorder in *Home Settings → Gyorspanel szerkesztése*).
+> - **Extra Top Buttons:** Adds *Quick Panel*, *Picture/Display*, and *Force Close + Cache Trim* (`am force-stop` for 3rd-party apps + `pm trim-caches 100G`) to *Settings → Top Buttons*.
+> - **Rotating Ambient Wallpapers:** Built-in curated 1080p daily scenic wallpapers (no API key needed, 16 on first launch, rolling 30-photo cache, rotates every 5 minutes; toggleable in *Home Settings*).
+> - **Screensaver Switcher:** Toggle live between **Free My TV** (`DreamView`) and **Factory Google TV** (`dreamx`) screensavers in *Home Settings*.
+> - **Remember Last App:** Keeps the shelf cursor on the last launched app when pressing Home (toggleable in *Home Settings*).
+>
+> ---
+
 <div align="center">
 
 <img src="docs/assets/icon-512.png" width="96" alt="">
